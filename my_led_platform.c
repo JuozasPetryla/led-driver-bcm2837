@@ -99,7 +99,15 @@ static ssize_t blink_control_store(struct device *dev, struct device_attribute *
 
 	return count;
 }
-static DEVICE_ATTR_WO(blink_control);
+
+static ssize_t blink_control_show(struct device *dev, struct device_attribute *attr, char *buf)
+{
+	struct led_classdev *cdev = dev_get_drvdata(dev);
+	struct led_device_data *data = container_of(cdev, struct led_device_data, cdev);
+
+	return sysfs_emit(buf, "%u\n", data->blink_period_s);
+}
+static DEVICE_ATTR_RW(blink_control);
 
 static int device_probe(struct platform_device *pdev)
 {
