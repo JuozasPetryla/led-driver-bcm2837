@@ -65,58 +65,37 @@ static ssize_t blink_control_store(struct device *dev, struct device_attribute *
 	struct led_classdev *cdev = dev_get_drvdata(dev);
 	struct led_device_data *data = container_of(cdev, struct led_device_data, cdev);
 
-	char cmd;
 	unsigned int period;
-	int parsed;
+	int ret;
 
-	parsed = sscanf(buf, "%c %u", &cmd, &period);
-	if (parsed < 1)
+	ret = kstrtouint(buf, 10, &period);
+	if (ret)
+	    return -EINVAL;
+
+	cancel_delayed_work_sync(&data->blink_work);
+	
+	mutex_lock(&data->lock);
+
+	if (period > MAX_BLINK_PERIOD_S) {
+		mutex_unlock(&data->lock);
+		pr_warn("Invalid blink period: %u s\n", period);
 		return -EINVAL;
-
-	switch (cmd) {
-		case '0':
-			cancel_delayed_work_sync(&data->blink_work);
-			
-			mutex_lock(&data->lock);
-			data->blinking = false;
-			data->led_state = false;
-			gpiod_set_value_cansleep(data->gpio, 0);
-			mutex_unlock(&data->lock);
-			break;
-		case '1':
-			cancel_delayed_work_sync(&data->blink_work);
-			
-			mutex_lock(&data->lock);
-			data->blinking = false;
-			data->led_state = true;
-			gpiod_set_value_cansleep(data->gpio, 1);
-			mutex_unlock(&data->lock);
-			break;
-		case '2':
-			cancel_delayed_work_sync(&data->blink_work);
-			
-			mutex_lock(&data->lock);
-
-			if (parsed == 2) {
-				if (period > MAX_BLINK_PERIOD_S) {
-					mutex_unlock(&data->lock);
-					pr_warn("Invalid blink period: %u s\n", period);
-					return -EINVAL;
-				}
-				data->blink_period_s = period;
-			}
-			data->blinking = true;
-			data->led_state = true;
-			gpiod_set_value_cansleep(data->gpio, 1);
-
-			mutex_unlock(&data->lock);
-
-			schedule_delayed_work(&data->blink_work, secs_to_jiffies(data->blink_period_s));
-			break;
-		default:
-			pr_warn("Invalid value!\n");
-			return -EINVAL;
 	}
+
+	data->blink_period_s = period;
+	if (period == 0) {
+
+		data->blinking = false;
+		data->led_state = false;
+	} else {
+		data->blinking = true;
+		data->led_state = true;
+	}
+	gpiod_set_value_cansleep(data->gpio, data->led_state);
+
+	mutex_unlock(&data->lock);
+
+	schedule_delayed_work(&data->blink_work, secs_to_jiffies(data->blink_period_s));
 
 	return count;
 }
@@ -230,5 +209,5 @@ module_init(led_init);
 module_exit(led_exit);
 
 MODULE_LICENSE("GPL");
-MODULE_DESCRIPTION("Simple example led legacy driver");
+MODULE_DESCRIPTION("Simple example led platform driver");
 
