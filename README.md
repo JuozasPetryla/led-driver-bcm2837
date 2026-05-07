@@ -10,3 +10,8 @@
 ## Device tree
 
 The .dts file is left for reference, what actual device tree changes have been applied, in order for the driver to be discovered
+
+
+## Legacy driver
+
+Legacy driver is in this repos `legacy` branch
